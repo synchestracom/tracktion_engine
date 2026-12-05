@@ -752,11 +752,13 @@ class PitchAdjustReader final   : public SingleInputAudioReader
 public:
     PitchAdjustReader (std::unique_ptr<AudioReader> input,
                        TimeStretchReader* timeStretcher,
-                       const tempo::Sequence& fileTempoSequence)
+                       const tempo::Sequence& fileTempoSequence,
+                       std::shared_ptr<std::atomic<double>> pitchShiftOverride_ = {})
         : SingleInputAudioReader (std::move (input)),
           timeStretchSource (timeStretcher),
           rootPitch (fileTempoSequence.getKeyAt (0s).pitch),
-          syncToKey (true)
+          syncToKey (true),
+          pitchShiftOverride (std::move (pitchShiftOverride_))
     {
         assert (timeStretchSource != nullptr);
     }
@@ -778,7 +780,13 @@ public:
 
     bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
     {
-        if (syncToKey)
+        if (syncToKey && pitchShiftOverride != nullptr)
+        {
+            // Synchestra: one decimal shift for every pitched clip, read every block,
+            // so a change is heard at once (no graph rebuild, no octave folding)
+            timeStretchSource->setPitch (pitchShiftOverride->load (std::memory_order_relaxed));
+        }
+        else if (syncToKey)
         {
             int pitch = key.pitch;
             int transposeBase = pitch - rootPitch;
@@ -802,6 +810,7 @@ public:
 
     bool syncToKey = false;
     float numSemitonesShift = 0.0f;
+    std::shared_ptr<std::atomic<double>> pitchShiftOverride;
 };
 
 
@@ -1657,7 +1666,8 @@ WaveNodeRealTime::WaveNodeRealTime (const AudioFile& af,
                                     tempo::Sequence sourceFileTempoMap,
                                     SyncTempo syncTempo_,
                                     SyncPitch syncPitch_,
-                                    std::optional<tempo::Sequence> chordPitchSequence_)
+                                    std::optional<tempo::Sequence> chordPitchSequence_,
+                                    std::shared_ptr<std::atomic<double>> pitchShiftOverride_)
     : TracktionEngineNode (ps),
       editPositionBeats (editTime),
       loopSectionBeats (loop),
@@ -1677,6 +1687,7 @@ WaveNodeRealTime::WaveNodeRealTime (const AudioFile& af,
 {
     syncTempo = syncTempo_;
     syncPitch = syncPitch_;
+    pitchShiftOverride = std::move (pitchShiftOverride_);
 
     fileTempoSequence = std::make_shared<tempo::Sequence> (std::move (sourceFileTempoMap));
     fileTempoPosition = std::make_shared<tempo::Sequence::Position> (*fileTempoSequence);
@@ -1811,7 +1822,7 @@ bool WaveNodeRealTime::buildAudioReaderGraph()
     if (syncPitch == SyncPitch::yes)
     {
         assert (fileTempoSequence);
-        auto pitchAdjuster = std::make_unique<PitchAdjustReader> (std::move (timeStretchReader), timeStretchReader.get(), *fileTempoSequence);
+        auto pitchAdjuster = std::make_unique<PitchAdjustReader> (std::move (timeStretchReader), timeStretchReader.get(), *fileTempoSequence, pitchShiftOverride);
         pitchAdjustReader  = pitchAdjuster.get();
         timeRangeReader    = std::make_unique<TimeRangeReader> (std::move (pitchAdjuster), timeStretcher);
     }
