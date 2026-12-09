@@ -576,6 +576,14 @@ public:
     /** The global PitchSequence of this Edit. */
     PitchSequence pitchSequence;
 
+    /** Synchestra (SY-245): if set, every audio clip that follows the key (auto-pitch)
+        is shifted by this many semitones, decimals allowed, instead of by the PitchSequence.
+        Read by the audio thread every block: a change is heard at once, without rebuilding
+        the playback graph. Set it before playback starts. Null (default) = Tracktion's own
+        behaviour. Used for the tuning fork: tuning (e.g. A = 442 Hz) + transposition.
+    */
+    std::shared_ptr<std::atomic<double>> pitchShiftOverride;
+
     //==============================================================================
     /** Returns the MidiInputDevice being used as the MIDI timecode source. */
     MidiInputDevice* getCurrentMidiTimecodeSource() const;

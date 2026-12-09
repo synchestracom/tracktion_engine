@@ -157,7 +157,8 @@ public:
                       std::optional<WarpMap>,
                       tempo::Sequence sourceFileTempoMap,
                       SyncTempo, SyncPitch,
-                      std::optional<tempo::Sequence> chordPitchSequence);
+                      std::optional<tempo::Sequence> chordPitchSequence,
+                      std::shared_ptr<std::atomic<double>> pitchShiftOverride = {}); // Synchestra, see Edit::pitchShiftOverride
 
     //==============================================================================
     /** Sets an offset to be applied to all times in this node, effectively shifting
@@ -207,6 +208,7 @@ private:
     SyncPitch syncPitch = SyncPitch::no;
     std::shared_ptr<tempo::Sequence> chordPitchSequence;
     std::shared_ptr<tempo::Sequence::Position> chordPitchPosition;
+    std::shared_ptr<std::atomic<double>> pitchShiftOverride;
 
     bool buildAudioReaderGraph();
     void replaceStateIfPossible (NodeGraph*);
